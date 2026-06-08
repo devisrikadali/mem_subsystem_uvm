@@ -1,0 +1,77 @@
+# Memory Subsystem – Technical Specification
+
+**Version:** 1.0  
+**Date:** 2025 
+
+---
+
+## 1. Introduction
+This document describes the architecture and interface of the memory subsystem
+designed for FPGA/ASIC integration. The subsystem provides a 64K × 32-bit
+synchronous SRAM with an AXI4-Lite slave interface, an 8-entry write-coalescing
+buffer, sequential read prefetch, and SECDED ECC protection.
+
+---
+
+## 2. Interfaces
+
+### 2.1 AXI4-Lite Slave
+- Data width: 32 bits  
+- Address width: 16 bits  
+- Clock: `aclk`  
+- Reset: `aresetn` (active-low synchronous)
+
+### 2.2 SRAM Port (internal)
+- 39-bit data word (32 data + 7 ECC)  
+- 16-bit address  
+- 1-cycle read latency, 1-cycle write latency
+
+---
+
+## 3. Sub-module Descriptions
+
+### 3.1 AXI4-Lite Slave (`axi4_lite_slave.sv`)
+Implements the AXI4-Lite protocol state machines for write (WR_IDLE → WR_DATA
+→ WR_RESP) and read (RD_IDLE → RD_WAIT → RD_RESP). Converts AXI transactions
+to internal memory bus signals.
+
+### 3.2 Write Buffer (`write_buffer.sv`)
+8-entry FIFO with write coalescing. If a new write targets an address already
+present in the buffer, the data is merged using byte-enable masks rather than
+adding a new entry. Provides read-data forwarding to eliminate read-after-write
+hazards.
+
+### 3.3 ECC Encoder (`ecc_enc.sv`)
+Implements SECDED (Single Error Correct, Double Error Detect) encoding for
+32-bit data words. Produces a 39-bit codeword (32 data + 6 Hamming parity +
+1 overall parity).
+
+### 3.4 ECC Decoder (`ecc_dec.sv`)
+Computes syndrome bits, classifies as no-error / single-bit (correctable) /
+double-bit (fatal), corrects single-bit errors in-place. Accepts an injection
+mask for verification purposes.
+
+### 3.5 SRAM Model (`sram_model.v`)
+Pure Verilog behavioral SRAM with configurable depth, width, and latency.
+Supports byte-enable writes and read pipelining.
+
+---
+
+## 4. Timing
+
+| Parameter | Value |
+|---|---|
+| Clock frequency | 100 MHz (10 ns period) |
+| AXI → SRAM write latency | 1 cycle (write buffer drain) |
+| AXI → SRAM read latency  | 2 cycles (AXI slave + SRAM pipe) |
+| Write buffer coalesce window | Until buffer full or drain |
+
+---
+
+## 5. Error Handling
+
+| Error | Detection | Response |
+|---|---|---|
+| Single-bit ECC | Hardware corrects automatically | `ecc_single_err` flag asserted 1 cycle |
+| Double-bit ECC | Detected, uncorrectable | `ecc_double_err` flag; AXI SLVERR |
+| Out-of-range address | MSB of address set | `addr_err` flag; AXI SLVERR |

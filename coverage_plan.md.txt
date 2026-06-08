@@ -1,0 +1,77 @@
+# Coverage Plan – Memory Subsystem Verification
+
+## Overview
+
+This document defines the functional coverage plan for the memory subsystem
+verification. All coverage items are implemented in `mem_coverage.sv`.
+
+---
+
+## Coverage Groups
+
+### 1. `cg_op_type` – Operation type
+| Bin | Description | Target |
+|---|---|---|
+| `write` | AXI write transaction | 100% |
+| `read`  | AXI read transaction  | 100% |
+
+### 2. `cg_addr_zones` – Address space partitions
+| Bin | Address Range | Description |
+|---|---|---|
+| `low`  | 0x0000 – 0x0FFF | Low SRAM region |
+| `mid`  | 0x1000 – 0xEFFF | Main region |
+| `high` | 0xF000 – 0xFEFF | High region |
+| `top`  | 0xFF00 – 0xFFFF | Top boundary |
+
+### 3. `cg_strobe` – Write byte-enable patterns
+All 15 non-zero combinations of `s_wstrb[3:0]` must be hit at least once.
+Key bins: `byte0`, `byte1`, `byte2`, `byte3`, `halflo`, `halfhi`, `full`.
+
+### 4. `cg_data_patterns` – Interesting data values
+| Bin | Value |
+|---|---|
+| `all_zeros` | 0x0000_0000 |
+| `all_ones`  | 0xFFFF_FFFF |
+| `walking_one` | Powers of 2 (bit 0–7) |
+| `random` | All other values |
+
+### 5. `cg_ecc` – ECC error injection
+| Bin | Description |
+|---|---|
+| `no_err`     | Normal operation |
+| `single_err` | Single-bit injection → correction |
+| `double_err` | Double-bit injection → SLVERR |
+
+### 6. `cg_delay` – Inter-transaction spacing
+| Bin | Delay (cycles) |
+|---|---|
+| `zero`   | 0 |
+| `short`  | 1–2 |
+| `medium` | 3–5 |
+| `long`   | 6–8 |
+
+### 7. `cg_cross` – Operation × Address zone (cross coverage)
+16 cross bins: {write, read} × {low, mid, high}
+
+---
+
+## Coverage Targets
+
+| Covergroup | Target |
+|---|---|
+| `cg_op_type` | 100% |
+| `cg_addr_zones` | 100% |
+| `cg_strobe` | 100% |
+| `cg_data_patterns` | ≥ 90% |
+| `cg_ecc` | 100% |
+| `cg_delay` | 100% |
+| `cg_cross` | 100% |
+| **Code coverage** | **≥ 95%** |
+
+---
+
+## Assertion Coverage
+SVA assertions defined in `mem_if.sv`:
+- `p_awvalid_stable` – AW VALID must not deassert before READY
+- `p_wvalid_stable`  – W VALID must not deassert before READY
+- `p_arvalid_stable` – AR VALID must not deassert before READY
